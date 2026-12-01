@@ -25,9 +25,9 @@ ACTIONS = [OperationType.CREATE, OperationType.DELETE, OperationType.DETAIL,
 @patch('mage_ai.api.policies.BasePolicy.REQUIRE_USER_AUTHENTICATION', 1)
 class VersionControlPolicyTests(BaseApiTestCase):
     def user_for_role(self, access=None):
-        user = User.create(username=self.faker.unique.name())
+        user = User.create(username=f'{self.id()}_{self.faker.unique.name()}')
         if access is not None:
-            role = Role.create(name=self.faker.unique.name())
+            role = Role.create(name=f'{self.id()}_{self.faker.unique.name()}')
             permission = Permission.create(access=access, entity_name='ALL')
             RolePermission.create(role_id=role.id, permission_id=permission.id)
             UserRole.create(user_id=user.id, role_id=role.id)
@@ -47,20 +47,21 @@ class VersionControlPolicyTests(BaseApiTestCase):
     @patch('mage_ai.api.policies.BasePolicy.REQUIRE_USER_PERMISSIONS', 0)
     async def test_legacy_viewer_and_no_role_cannot_access_version_control(self):
         for roles in [None, 0, 4]:
-            user = User.create(username=self.faker.unique.name(), roles=roles)
+            user = User.create(username=f'{self.id()}_{self.faker.unique.name()}', roles=roles)
             await self.check_actions(user, False)
 
     @patch('mage_ai.api.policies.BasePolicy.REQUIRE_USER_PERMISSIONS', 0)
     async def test_legacy_editor_admin_and_owner_keep_access(self):
         for roles in [1, 2]:
-            user = User.create(username=self.faker.unique.name(), roles=roles)
+            user = User.create(username=f'{self.id()}_{self.faker.unique.name()}', roles=roles)
             await self.check_actions(user, True)
-        await self.check_actions(User.create(username=self.faker.unique.name(), _owner=True), True)
+        user = User.create(username=f'{self.id()}_{self.faker.unique.name()}', _owner=True)
+        await self.check_actions(user, True)
 
     @patch('mage_ai.api.policies.BasePolicy.REQUIRE_USER_PERMISSIONS', 0)
     async def test_legacy_attribute_and_query_checks_cannot_bypass_role(self):
         for roles, allowed in [(4, False), (2, True)]:
-            user = User.create(username=self.faker.unique.name(), roles=roles)
+            user = User.create(username=f'{self.id()}_{self.faker.unique.name()}', roles=roles)
             for cls in POLICIES:
                 checks = []
                 for read_or_write, rules in [('read', cls.read_rules), ('write', cls.write_rules)]:
