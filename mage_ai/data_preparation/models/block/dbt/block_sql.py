@@ -408,7 +408,7 @@ class DBTBlockSQL(DBTBlock, ProjectPlatformAccessible):
                 "--profiles-dir", str(profiles.profiles_dir)
             ])
 
-            cli.invoke(['deps'] + args)
+            self._run_dbt_deps(cli, args, logger=logger)
 
             # run primary task, except for show
             if task != 'show':

@@ -188,7 +188,7 @@ class DBTBlockYAML(DBTBlock):
 
             cli = DBTCli(logger=logger)
 
-            cli.invoke(['deps'] + args)
+            self._run_dbt_deps(cli, args, logger=logger)
 
             res = cli.invoke([task] + args)
             if not res.success:

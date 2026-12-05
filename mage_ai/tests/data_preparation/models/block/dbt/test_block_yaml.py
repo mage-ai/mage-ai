@@ -193,3 +193,84 @@ class DBTBlockYAMLTest(TestCase):
 
         with self.assertRaisesRegex(Exception, 'dbt failed'):
             block._execute_block({}, global_vars={'target': 'dev'})
+
+    @patch('mage_ai.data_preparation.models.block.dbt.block_yaml.DBTCli')
+    @patch('mage_ai.data_preparation.models.block.dbt.block_yaml.Profiles')
+    def test_execute_block_skips_deps_when_skip_deps_configured(
+        self,
+        mock_profiles: MagicMock,
+        mock_dbt_cli: MagicMock,
+    ):
+        mock_profiles.return_value.__enter__.return_value.profiles_dir = 'test_profiles_dir'
+        cli = mock_dbt_cli.return_value
+        cli.invoke.return_value = SimpleNamespace(success=True, exception=None)
+
+        block = self.build_block(
+            '--select model',
+            configuration={'dbt': {'command': 'run', 'skip_deps': True}},
+        )
+
+        block._execute_block({}, global_vars={'target': 'dev'})
+
+        expected_args = [
+            '--select', 'model',
+            '--project-dir', self.project_path,
+            '--vars', '{"target": "dev"}',
+            '--target', 'dev',
+            '--profiles-dir', 'test_profiles_dir',
+        ]
+        self.assertEqual(cli.invoke.mock_calls, [
+            call(['run'] + expected_args),
+        ])
+
+    @patch.dict(os.environ, {'MAGE_DBT_SKIP_DEPS': 'true'})
+    @patch('mage_ai.data_preparation.models.block.dbt.block_yaml.DBTCli')
+    @patch('mage_ai.data_preparation.models.block.dbt.block_yaml.Profiles')
+    def test_execute_block_skips_deps_when_env_var_set(
+        self,
+        mock_profiles: MagicMock,
+        mock_dbt_cli: MagicMock,
+    ):
+        mock_profiles.return_value.__enter__.return_value.profiles_dir = 'test_profiles_dir'
+        cli = mock_dbt_cli.return_value
+        cli.invoke.return_value = SimpleNamespace(success=True, exception=None)
+
+        block = self.build_block(
+            '--select model',
+            configuration={'dbt': {'command': 'run'}},
+        )
+
+        block._execute_block({}, global_vars={'target': 'dev'})
+
+        expected_args = [
+            '--select', 'model',
+            '--project-dir', self.project_path,
+            '--vars', '{"target": "dev"}',
+            '--target', 'dev',
+            '--profiles-dir', 'test_profiles_dir',
+        ]
+        self.assertEqual(cli.invoke.mock_calls, [
+            call(['run'] + expected_args),
+        ])
+
+    @patch('mage_ai.data_preparation.models.block.dbt.block_yaml.DBTCli')
+    @patch('mage_ai.data_preparation.models.block.dbt.block_yaml.Profiles')
+    def test_execute_block_raises_when_dbt_deps_fails(
+        self,
+        mock_profiles: MagicMock,
+        mock_dbt_cli: MagicMock,
+    ):
+        mock_profiles.return_value.__enter__.return_value.profiles_dir = 'test_profiles_dir'
+        cli = mock_dbt_cli.return_value
+        cli.invoke.return_value = SimpleNamespace(
+            success=False,
+            exception=RuntimeError('deps failed'),
+        )
+
+        block = self.build_block('--select model')
+
+        with self.assertRaisesRegex(Exception, 'dbt deps failed'):
+            block._execute_block({}, global_vars={'target': 'dev'})
+
+        # The dbt task must not run after a failed deps run.
+        self.assertEqual(cli.invoke.call_count, 1)

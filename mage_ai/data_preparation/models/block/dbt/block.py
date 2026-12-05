@@ -11,7 +11,10 @@ import simplejson
 from jinja2 import Template
 
 from mage_ai.data_preparation.models.block import Block
-from mage_ai.data_preparation.models.block.dbt.constants import DBT_DIRECTORY_NAME
+from mage_ai.data_preparation.models.block.dbt.constants import (
+    DBT_DIRECTORY_NAME,
+    SKIP_DBT_DEPS_ENV_VAR,
+)
 from mage_ai.data_preparation.models.block.dbt.dbt_adapter import DBTAdapter
 from mage_ai.data_preparation.models.block.dbt.dbt_cli import DBTCli
 from mage_ai.data_preparation.models.block.dbt.profiles import Profiles
@@ -63,6 +66,40 @@ class DBTBlock(Block):
         """
         config = self.configuration or {}
         return config.get(DBT_DIRECTORY_NAME) or {}
+
+    def _should_skip_dbt_deps(self) -> bool:
+        """
+        Whether `dbt deps` should be skipped before running the dbt task.
+
+        Skipped when the MAGE_DBT_SKIP_DEPS env var is set to a truthy value,
+        or when the block sets `skip_deps: true` in its `dbt` configuration.
+        """
+        env_value = os.getenv(SKIP_DBT_DEPS_ENV_VAR, '').strip().lower()
+        if env_value in ('1', 'true', 'yes', 'y', 'on'):
+            return True
+        return bool(self._dbt_configuration.get('skip_deps'))
+
+    def _run_dbt_deps(self, cli, args, logger=None):
+        """
+        Run `dbt deps` unless it is skipped, and fail fast when it fails.
+
+        Raises an Exception when `dbt deps` fails, instead of continuing to
+        the dbt task with no packages installed.
+        """
+        if self._should_skip_dbt_deps():
+            if logger:
+                logger.info('Skipping dbt deps.')
+            return None
+
+        res = cli.invoke(['deps'] + args)
+        if not res.success:
+            raise Exception(
+                f'dbt deps failed: {res.exception}. '
+                'Set MAGE_DBT_SKIP_DEPS=true or skip_deps: true in the '
+                'block dbt configuration to skip dbt deps when packages '
+                'are already installed.'
+            )
+        return res
 
     def target(self, variables: Dict = None) -> str:
         if variables is None:
