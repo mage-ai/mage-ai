@@ -2,6 +2,10 @@ from mage_ai.shared.enum import StrEnum
 
 DBT_DIRECTORY_NAME = 'dbt'
 
+# Env var that skips `dbt deps` before every dbt block run. Used by
+# deployments that install dbt packages into the image at build time.
+SKIP_DBT_DEPS_ENV_VAR = 'MAGE_DBT_SKIP_DEPS'
+
 SQL_SERVER_ADAPTER_NAME = 'SQLServerAdapter'
 SYNAPSE_ADAPTER_NAME = 'SynapseAdapter'
 FABRIC_ADAPTER_NAME = 'FabricAdapter'
