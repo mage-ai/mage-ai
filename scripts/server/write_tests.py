@@ -6,7 +6,7 @@ from pathlib import Path
 import anthropic
 from typing_extensions import Optional
 
-MODEL = 'claude-3-opus-20240229'
+MODEL = 'claude-opus-4-8'
 
 client = anthropic.Anthropic(
     # defaults to os.environ.get("ANTHROPIC_API_KEY")
@@ -232,10 +232,6 @@ def build_test(prompt: str, system_prompt: Optional[str] = None, temperature: fl
                     },
                 ],
             },
-            {
-                'role': 'assistant',
-                'content': '<test>',
-            },
         ],
     )
 
@@ -245,7 +241,7 @@ def build_test(prompt: str, system_prompt: Optional[str] = None, temperature: fl
 def run(file_path: str):
     result = run_process(file_path)
     unit_test_code = result[0].text
-    code = unit_test_code.split('</test>')[0]
+    code = unit_test_code.split('<test>')[-1].split('</test>')[0]
 
     parts = Path(file_path).parts
     root_dir = parts[0]
