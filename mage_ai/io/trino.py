@@ -14,7 +14,12 @@ from trino.transaction import IsolationLevel
 
 from mage_ai.io.base import QUERY_ROW_LIMIT, ExportWritePolicy
 from mage_ai.io.config import BaseConfigLoader, ConfigKey
-from mage_ai.io.export_utils import PandasTypes, clean_df_for_export, infer_dtypes
+from mage_ai.io.export_utils import (
+    PandasTypes,
+    clean_df_for_export,
+    infer_dtypes,
+    replace_na_with_none,
+)
 from mage_ai.io.sql import BaseSQL
 from mage_ai.shared.parsers import encode_complex
 from mage_ai.shared.utils import (
@@ -248,15 +253,14 @@ class Trino(BaseSQL):
 
         for col in columns:
             df_col_dropna = df_[col].dropna()
-            if isinstance(df_col_dropna, DataFrame):
-                if len(df_col_dropna.index) == 0:
-                    continue
+            if len(df_col_dropna) == 0:
+                continue
 
             if dtypes[col] == PandasTypes.OBJECT \
                     or (df_[col].dtype == PandasTypes.OBJECT and not
                         isinstance(df_col_dropna.iloc[0], str)):
                 df_[col] = df_[col].apply(lambda x: serialize_obj(x))
-        df_.replace({np.NaN: None}, inplace=True)
+        df_ = replace_na_with_none(df_)
 
         values = []
         for _, row in df_.iterrows():

@@ -10,7 +10,7 @@ from sshtunnel import SSHTunnelForwarder
 
 from mage_ai.io.config import BaseConfigLoader, ConfigKey
 from mage_ai.io.constants import UNIQUE_CONFLICT_METHOD_UPDATE
-from mage_ai.io.export_utils import BadConversionError, PandasTypes
+from mage_ai.io.export_utils import BadConversionError, PandasTypes, replace_na_with_none
 from mage_ai.io.sql import BaseSQL
 from mage_ai.shared.parsers import encode_complex
 from mage_ai.shared.utils import is_port_in_use
@@ -276,9 +276,11 @@ class Postgres(BaseSQL):
             return 'double precision'
         elif dtype == PandasTypes.INTEGER or dtype == PandasTypes.INT64:
             max_int, min_int = column.max(), column.min()
-            if np.int16(max_int) == max_int and np.int16(min_int) == min_int:
+            if pd.isna(max_int) or pd.isna(min_int):
+                return 'bigint'
+            if np.iinfo(np.int16).min <= min_int and max_int <= np.iinfo(np.int16).max:
                 return 'smallint'
-            elif np.int32(max_int) == max_int and np.int32(min_int) == min_int:
+            elif np.iinfo(np.int32).min <= min_int and max_int <= np.iinfo(np.int32).max:
                 return 'integer'
             else:
                 return 'bigint'
@@ -359,7 +361,7 @@ class Postgres(BaseSQL):
                     or (df_[col].dtype == PandasTypes.OBJECT and not
                         isinstance(df_col_dropna.iloc[0], str)):
                 df_[col] = df_[col].apply(lambda x: serialize_obj(x))
-        df_.replace({np.NaN: None}, inplace=True)
+        df_ = replace_na_with_none(df_)
 
         insert_columns = ', '.join([f'"{col}"'for col in columns])
 
