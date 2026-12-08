@@ -12,7 +12,7 @@ from sqlalchemy.engine import URL
 from mage_ai.io.base import QUERY_ROW_LIMIT, ExportWritePolicy
 from mage_ai.io.config import BaseConfigLoader, ConfigKey
 from mage_ai.io.constants import UNIQUE_CONFLICT_METHOD_UPDATE
-from mage_ai.io.export_utils import PandasTypes
+from mage_ai.io.export_utils import PandasTypes, replace_na_with_none
 from mage_ai.io.sql import BaseSQL
 from mage_ai.shared.hash import extract
 from mage_ai.shared.parsers import encode_complex
@@ -175,9 +175,9 @@ class MSSQL(BaseSQL):
             # Remove extraneous surrounding double quotes
             # that get added while performing conversion to string.
             df_[col] = df_[col].apply(
-                lambda x: x.strip('"') if x and isinstance(x, str) else x
+                lambda x: x.strip('"') if isinstance(x, str) and x else x
             )
-        df_.replace({np.NaN: None}, inplace=True)
+        df_ = replace_na_with_none(df_)
         for _, row in df_.iterrows():
             values.append(tuple(row))
 
@@ -299,13 +299,7 @@ class MSSQL(BaseSQL):
         ):
             return 'decimal'
         elif dtype == PandasTypes.INTEGER:
-            max_int, min_int = column.max(), column.min()
-            if np.int16(max_int) == max_int and np.int16(min_int) == min_int:
-                return 'bigint'
-            elif np.int32(max_int) == max_int and np.int32(min_int) == min_int:
-                return 'bigint'
-            else:
-                return 'bigint'
+            return 'bigint'
         elif dtype == PandasTypes.BOOLEAN:
             return 'char(52)'
         elif dtype in (
