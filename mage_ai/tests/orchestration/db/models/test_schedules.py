@@ -15,6 +15,7 @@ from mage_ai.data_preparation.models.triggers import (
     Trigger,
 )
 from mage_ai.data_preparation.repo_manager import get_repo_config
+from mage_ai.orchestration.db import db_connection, session_factory
 from mage_ai.orchestration.db.models.schedules import (
     BlockRun,
     PipelineRun,
@@ -1321,6 +1322,46 @@ class PipelineRunTests(DBTestCase):
         pipeline_run = create_pipeline_run(pipeline_uuid='test_pipeline')
         block_count = len(self.pipeline.get_executable_blocks())
         self.assertEqual(pipeline_run.block_runs_count, block_count)
+
+    def test_create_without_commit_preserves_caller_transaction(self):
+        for commit in (False, True):
+            with self.subTest(commit=commit):
+                run = PipelineRun.create(pipeline_uuid=self.pipeline.uuid, commit=False)
+                run_id = run.id
+                self.assertIsNotNone(run_id)
+                with session_factory() as reader:
+                    self.assertIsNone(reader.get(PipelineRun, run_id))
+
+                if commit:
+                    db_connection.session.commit()
+                else:
+                    db_connection.session.rollback()
+
+                with session_factory() as reader:
+                    self.assertEqual(reader.get(PipelineRun, run_id) is not None, commit)
+                    blocks = reader.query(BlockRun).filter_by(pipeline_run_id=run_id).all()
+                    self.assertCountEqual(
+                        [b.block_uuid for b in blocks],
+                        [b.uuid for b in self.blocks] if commit else [],
+                    )
+
+    def test_create_aborts_if_a_nested_db_retry_rolls_back_the_run(self):
+        create_block_runs = PipelineRun.create_block_runs
+        run_ids = []
+
+        def rollback_then_continue(run, **kwargs):
+            run_ids.append(run.id)
+            db_connection.session.rollback()
+            return create_block_runs(run, **kwargs)
+
+        with patch.object(PipelineRun, 'create_block_runs', rollback_then_continue):
+            with self.assertRaisesRegex(RuntimeError, 'initialization was rolled back'):
+                PipelineRun.create(pipeline_uuid=self.pipeline.uuid)
+
+        with session_factory() as reader:
+            run_id, = run_ids
+            self.assertIsNone(reader.get(PipelineRun, run_id))
+            self.assertEqual(0, reader.query(BlockRun).filter_by(pipeline_run_id=run_id).count())
 
     def test_executable_block_runs(self):
         pipeline_run = create_pipeline_run(pipeline_uuid='test_pipeline')

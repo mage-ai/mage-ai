@@ -1360,8 +1360,8 @@ class PipelineRun(PipelineRunProjectPlatformMixin, BaseModel):
         Create a new PipelineRun instance.
 
         Args:
-            create_block_runs (bool, optional): Whether to create associated block runs.
-                Default is True.
+            create_block_runs (bool, optional): Create the initial block runs in the same
+                transaction as the pipeline run. Default is True.
             prevent_duplicates (bool, optional): If True, checks for existing PipelineRun with the
                 same execution date, pipeline schedule ID, and pipeline UUID, and returns None
                 if found. Default is False.
@@ -1380,10 +1380,24 @@ class PipelineRun(PipelineRunProjectPlatformMixin, BaseModel):
             if existing_pipeline_run is not None:
                 return None
 
-        pipeline_run = super().create(**kwargs)
-        pipeline_uuid = kwargs.get('pipeline_uuid')
-        if pipeline_uuid is not None and create_block_runs:
-            pipeline_run.create_block_runs()
+        if not create_block_runs or kwargs.get('pipeline_uuid') is None:
+            return super().create(**kwargs)
+
+        # A scheduler that sees the run before its blocks may initialize them a second time.
+        commit = kwargs.pop('commit', True)
+        session = db_connection.session
+        try:
+            pipeline_run = super().create(commit=False, **kwargs)
+            session.flush()
+            pipeline_run.create_block_runs(commit=False)
+            # Nested safe_db_query calls can roll back the session while loading the graph.
+            if pipeline_run not in session:
+                raise RuntimeError('Pipeline run initialization was rolled back.')
+            if commit:
+                session.commit()
+        except BaseException:
+            session.rollback()
+            raise
 
         return pipeline_run
 
@@ -1440,7 +1454,8 @@ class PipelineRun(PipelineRunProjectPlatformMixin, BaseModel):
             **kwargs,
         )
 
-    def create_block_runs(self) -> List['BlockRun']:
+    def create_block_runs(self, commit: bool = True) -> List['BlockRun']:
+        """Create the initial graph, leaving its rows in the caller's transaction if requested."""
         pipeline = self.pipeline
         blocks = pipeline.get_executable_blocks()
 
@@ -1514,7 +1529,10 @@ class PipelineRun(PipelineRunProjectPlatformMixin, BaseModel):
             block_arr,
         )
 
-        return [self.create_block_run(block_uuid, **options) for block_uuid, options in block_arr]
+        return [
+            self.create_block_run(block_uuid, commit=commit, **options)
+            for block_uuid, options in block_arr
+        ]
 
     def any_blocks_failed(self) -> bool:
         return any(b.status == BlockRun.BlockRunStatus.FAILED for b in self.block_runs)
