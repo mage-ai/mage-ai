@@ -8,7 +8,7 @@ from pathlib import Path
 from faker import Faker
 
 from mage_ai.data_preparation.repo_manager import init_project_uuid
-from mage_ai.orchestration.db import TEST_DB, db_connection
+from mage_ai.orchestration.db import TEST_DB, db_connection, engine
 from mage_ai.orchestration.db.database_manager import database_manager
 from mage_ai.settings.repo import get_variables_dir, set_repo_path
 
@@ -52,6 +52,7 @@ else:
             db_connection.close_session()
 
             if Path(TEST_DB).is_file():
+                engine.dispose()
                 Path(TEST_DB).unlink()
 
             super().tearDownClass()
@@ -85,6 +86,8 @@ class DBTestCase(unittest.TestCase):
         db_connection.close_session()
 
         if Path(TEST_DB).is_file():
+            # Close pooled connections to this file before the next class recreates it.
+            engine.dispose()
             Path(TEST_DB).unlink()
 
         super().tearDownClass()
