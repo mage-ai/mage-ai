@@ -1,4 +1,7 @@
+import unittest
 from unittest.mock import patch
+
+import redis
 
 from mage_ai.orchestration.queue.config import QueueConfig
 from mage_ai.orchestration.queue.process_queue import JobStatus, ProcessQueue
@@ -92,3 +95,26 @@ class ProcessQueueTests(TestCase):
         mock_pid_exists.return_value = False
         self.assertTrue(self.queue.has_job('block_run_1'))
         self.assertFalse(self.queue.has_job('block_run_2'))
+
+
+class ProcessQueueRedisRecoveryTests(unittest.TestCase):
+    @patch('mage_ai.orchestration.queue.process_queue.REDIS_URL', 'redis://localhost:6379/0')
+    @patch.object(redis.Redis, 'ping')
+    def test_job_ownership_recovers_after_unavailable_startup(self, mock_ping):
+        queue = ProcessQueue(QueueConfig.load(config=dict(concurrency=1)))
+        self.addCleanup(queue.mp_manager.shutdown)
+        self.addCleanup(queue.queue.close)
+        self.assertIsInstance(queue.redis_client, redis.Redis)
+        self.addCleanup(queue.redis_client.close)
+        mock_ping.assert_not_called()
+
+        with patch.object(
+            queue.redis_client,
+            'get',
+            side_effect=[redis.ConnectionError('still unavailable'), 'another_replica', '1'],
+        ):
+            with self.assertRaises(redis.ConnectionError):
+                queue.has_job('block_run_1')
+            # After Redis recovers, an active job on another replica must not
+            # be treated as absent just because it is not in the local queue.
+            self.assertTrue(queue.has_job('block_run_1'))
