@@ -564,6 +564,7 @@ async def main(
     project: Union[str, None] = None,
     project_type: ProjectType = ProjectType.STANDALONE,
     status_only: bool = False,
+    template_dir: Optional[str] = None,
 ):
     if not status_only:
         from mage_ai.server.active_kernel import switch_active_kernel
@@ -571,21 +572,7 @@ async def main(
 
         switch_active_kernel(DEFAULT_KERNEL_NAME)
 
-    # Update base path if environment variable is set
-    update_routes = False
-    template_dir = None
-    if REQUESTS_BASE_PATH or ROUTES_BASE_PATH:
-        try:
-            if REQUESTS_BASE_PATH:
-                template_dir = replace_base_path(REQUESTS_BASE_PATH)
-            if ROUTES_BASE_PATH:
-                update_routes = True
-        except Exception:
-            logger.warning(
-                'Server failed to replace base path with error:\n%s',
-                traceback.format_exc(),
-            )
-            logger.warning('Continuing with default routes...')
+    update_routes = bool(ROUTES_BASE_PATH)
 
     app = make_app(
         template_dir=template_dir,
@@ -798,6 +785,7 @@ def start_server(
     if dbt_docs:
         run_docs_server()
     else:
+        template_dir = replace_base_path(REQUESTS_BASE_PATH) if REQUESTS_BASE_PATH else None
         set_db_schema()
         run_web_server_with_status_only = False
         project_type = get_project_type()
@@ -830,6 +818,7 @@ def start_server(
                 project=project,
                 project_type=project_type,
                 status_only=run_web_server_with_status_only,
+                template_dir=template_dir,
             )
         )
 

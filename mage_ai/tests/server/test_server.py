@@ -73,6 +73,29 @@ class ServerTests(AsyncDBTestCase):
         handler = app.default_router.find_handler(request)
         self.assertIsNone(handler)
 
+    @patch('mage_ai.server.server.REQUESTS_BASE_PATH', 'test_prefix')
+    @patch('mage_ai.server.server.ROUTES_BASE_PATH', 'test_prefix')
+    @patch('mage_ai.server.active_kernel.switch_active_kernel')
+    @patch('mage_ai.server.server.UsageStatisticLogger.project_impression')
+    @patch('mage_ai.server.server.scheduler_manager.start_scheduler')
+    @patch('mage_ai.server.server.make_app', side_effect=AssertionError('Web server started'))
+    @patch('mage_ai.server.server.replace_base_path', side_effect=FileNotFoundError)
+    def test_start_server_fails_if_base_path_initialization_fails(
+        self,
+        mock_replace_base_path,
+        mock_make_app,
+        mock_start_scheduler,
+        mock_project_impression,
+        mock_switch_active_kernel,
+    ):
+        with self.assertRaises(FileNotFoundError):
+            server_module.start_server(project=self.repo_path)
+
+        mock_replace_base_path.assert_called_once_with('test_prefix')
+        mock_start_scheduler.assert_not_called()
+        mock_switch_active_kernel.assert_not_called()
+        mock_make_app.assert_not_called()
+
     @patch('mage_ai.server.server.REQUESTS_BASE_PATH', 'random-test-string-1hasdfh')
     @patch('mage_ai.server.server.get_variables_dir')
     def test_replace_base_path(self, mock_variables_dir):
