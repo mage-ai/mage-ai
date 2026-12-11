@@ -9,7 +9,7 @@ description: How to configure PostgreSQL as a destination in Mage to write pipel
 
 ## Overview
 
-Use **PostgreSQL** as a destination in Mage to export structured data from your pipelines directly into a PostgreSQL table. Mage supports both self-hosted and cloud-hosted PostgreSQL instances such as **bit.io**, **Supabase**, **Render**, and **AWS RDS**.
+Use **PostgreSQL** as a destination in Mage to export structured data from your pipelines directly into a PostgreSQL table. Mage supports both self-hosted and cloud-hosted PostgreSQL instances such as **Supabase**, **Render**, **AWS RDS**, and **Prisma Postgres**.
 
 Mage will automatically create the target table and insert pipeline output rows into it, with support for schema selection, lowercase column naming, and reserved keyword handling.
 
@@ -22,7 +22,7 @@ Provide the following credentials when setting up PostgreSQL as a destination:
 | Key         | Description                                                                                             | Example Value                     | Required |
 |--------------|---------------------------------------------------------------------------------------------------------|-----------------------------------|----------|
 | `database`   | Name of the PostgreSQL database where data will be written.                                             | `demo`                            | ✅        |
-| `host`       | Hostname or IP address of the PostgreSQL server.                                                       | [`db.bit.io`](https://bit.io/)    | ✅        |
+| `host`       | Hostname or IP address of the PostgreSQL server.                                                       | `db.prisma.io`                    | ✅        |
 | `port`       | Port used by the PostgreSQL service. Default is `5432`.                                                 | `5432`                            | ✅        |
 | `username`   | Username with access to the target database and schema.                                                 | `guest`                           | ✅        |
 | `password`   | Password for the PostgreSQL user.                                                                       | `abc123...`                       | ✅        |
@@ -46,13 +46,13 @@ Provide the following credentials when setting up PostgreSQL as a destination:
 - PostgreSQL is a widely supported open-source relational database—ideal for analytics, app backends, and transformations.
 - Ensure the user has `CREATE TABLE`, `INSERT`, and optionally `CREATE SCHEMA` privileges.
 - Mage supports exporting data to **existing tables** or **creating new tables** based on the pipeline output schema.
-- If your database is hosted on platforms like Heroku, AWS RDS, or bit.io, make sure the network settings allow inbound connections from Mage.
+- If your database is hosted on platforms like Heroku or AWS RDS, make sure the network settings allow inbound connections from Mage.
+- Mage does not have an SSL setting for this destination. The connection uses the PostgreSQL client default, which negotiates SSL when the server supports it, so hosts that only accept SSL connections work without extra configuration. With [Prisma Postgres](https://www.prisma.io/postgres), both the direct host (`db.prisma.io`) and the pooled host (`pooled.db.prisma.io`) work.
 
 ---
 
 ## Related Resources
 
 - [PostgreSQL Documentation](https://www.postgresql.org/docs/)
-- [bit.io Free PostgreSQL Hosting](https://bit.io/)
 - [PostgreSQL Reserved Keywords](https://www.postgresql.org/docs/current/sql-keywords-appendix.html)
 - [SQLAlchemy PostgreSQL Dialect](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html)

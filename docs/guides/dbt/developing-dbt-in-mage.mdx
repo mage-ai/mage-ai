@@ -58,14 +58,17 @@ For the rest of this tutorial, we’ll use the project name `demo_project`.
       target: dev
       outputs:
         dev:
-          dbname: xyleviup
-          host: queenie.db.elephantsql.com
-          password: edSrMWH7Mww-lTKpp-jPHX9sYSNLy7LG
+          dbname: postgres
+          host: db.prisma.io
+          password: <your-password>
           port: 5432
           schema: dbt_demo
           type: postgres
-          user: xyleviup
+          user: <your-username>
     ```
+    - Replace `dbname`, `host`, `user`, and `password` with the credentials of your own
+    PostgreSQL database. The example shows the direct host of a
+    [Prisma Postgres](https://www.prisma.io/postgres) database.
     - Save the `profiles.yml` file by pressing `Command (⌘)` + `S`.
     - Close the file by pressing the **`X`** button on the right side of the file
     name `dbt/demo/profiles.yml`.
