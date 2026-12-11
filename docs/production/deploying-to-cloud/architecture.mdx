@@ -63,6 +63,10 @@ To separate the web server and scheduler, you can override the container command
 
 To run multiple schedulers simultaneously, you will need to specify the `REDIS_URL` environment variable in your container. The Redis storage is used to coordinate the job scheduling between multiple containers to resolve race conditions. Here is an example Redis URL format: `redis://redis:6379/0`
 
+Redis connections use five-second connection and socket timeouts by default. Override either timeout through the `REDIS_URL` query string, for example `redis://redis:6379/0?socket_connect_timeout=2&socket_timeout=10`. Scheduler locks and job ownership tracking retain their configured Redis clients through outages so later commands can reconnect; unavailable Redis does not disable distributed coordination. Malformed Redis URLs and invalid timeout options raise configuration errors instead of silently disabling Redis. Leaving `REDIS_URL` unset preserves operation without Redis for a single scheduler.
+
+The Redis client requires redis-py 5.0.7 or a later 5.0.x release so Unix-socket connections honor read timeouts as well.
+
 ## Autoscaling
 
 Do you want to run your pipelines at any scale without having to deal with infrastructure setup,

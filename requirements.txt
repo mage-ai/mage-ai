@@ -38,7 +38,7 @@ pyarrow>=14.0.1,<26
 python-dateutil==2.8.2
 pytz>=2022.2.1
 pyyaml~=6.0
-redis~=5.0.1
+redis~=5.0.7
 requests~=2.31.0
 ruamel.yaml==0.17.17
 scikit-learn<1.8

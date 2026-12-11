@@ -76,7 +76,7 @@ class ProcessQueue(Queue):
         else:
             redis_url = None
 
-        self.redis_client = init_redis_client(redis_url)
+        self.redis_client = init_redis_client(redis_url, check_connection=False)
 
         self.client_id = f'HOST_{HOSTNAME}_PID_{os.getpid()}'
 

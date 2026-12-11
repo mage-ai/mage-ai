@@ -17,7 +17,7 @@ class DistributedLock:
     ):
         self.lock_key_prefix = lock_key_prefix
         self.lock_timeout = lock_timeout
-        self.redis_client = init_redis_client(REDIS_URL)
+        self.redis_client = init_redis_client(REDIS_URL, check_connection=False)
 
     def __lock_key(self, key) -> str:
         return f'{self.lock_key_prefix}_{key}'
