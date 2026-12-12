@@ -118,9 +118,15 @@ class PipelineExecutor:
                     block_uuid=block_run.block_uuid,
                     execution_partition=self.execution_partition,
                 )
+                block = self.pipeline.get_block(block_run.block_uuid)
+                factory_claim = bool(
+                    block and block.is_original_block(block_run.block_uuid)
+                    and block.is_dynamic_child_streaming
+                )
                 block_run_data = dict(status=BlockRun.BlockRunStatus.RUNNING)
-                if not block_run.started_at or \
-                        (block_run.metrics and not block_run.metrics.get('controller')):
+                if factory_claim or not block_run.started_at or (
+                    block_run.metrics and not block_run.metrics.get('controller')
+                ):
                     block_run_data['started_at'] = datetime.now(tz=pytz.UTC)
 
                 block_run.update(**block_run_data)
