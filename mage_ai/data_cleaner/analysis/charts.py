@@ -114,7 +114,7 @@ def build_histogram_data(col1, series, column_type):
 
 def build_correlation_data(df):
     charts = dict()
-    df_corr = df.corr()
+    df_corr = df.corr(numeric_only=True)
     columns = df_corr.columns
     for col1 in columns:
         x = []
@@ -338,8 +338,8 @@ def build_overview_data(
     non_numeric_counts_filtered = non_numeric_counts[
         non_numeric_counts > sample_count / 2
     ]
-    eligible_category_features = set(non_numeric_nuniques_filtered.index) & set(
-        non_numeric_counts_filtered.index
+    eligible_category_features = non_numeric_nuniques_filtered.index.intersection(
+        non_numeric_counts_filtered.index,
     )
     if len(eligible_category_features) > 0:
         encoder = MultipleColumnLabelEncoder(input_type=str)
