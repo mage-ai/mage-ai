@@ -4,7 +4,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from math import ceil
 from statistics import stdev
-from typing import DefaultDict, Dict, List
+from typing import DefaultDict, Dict, List, Optional
 
 import dateutil.parser
 import pytz
@@ -1718,7 +1718,77 @@ class BlockRun(BlockRunProjectPlatformMixin, BaseModel):
 
     @classmethod
     @safe_db_query
-    def reset_if_in_progress(self, block_run_id: int) -> bool:
+    def claim_dynamic_factory_if_pending(
+        self, block_run_id: int, pipeline_run_id: int, started_at: Optional[datetime],
+    ) -> Optional[datetime]:
+        """Return the winning invocation token, never one read from a later attempt."""
+        claimed_started_at = datetime.now(tz=pytz.UTC)
+        changed = BlockRun.query.filter(
+            BlockRun.id == block_run_id,
+            BlockRun.pipeline_run_id == pipeline_run_id,
+            BlockRun.status.in_([
+                BlockRun.BlockRunStatus.INITIAL, BlockRun.BlockRunStatus.QUEUED,
+            ]),
+            BlockRun.started_at == started_at,
+            PipelineRun.query.filter(
+                PipelineRun.id == pipeline_run_id,
+                PipelineRun.status == PipelineRun.PipelineRunStatus.RUNNING,
+            ).exists(),
+        ).update(
+            {
+                BlockRun.status: BlockRun.BlockRunStatus.RUNNING,
+                BlockRun.started_at: claimed_started_at,
+            },
+            synchronize_session=False,
+        )
+        db_connection.session.commit()
+        return claimed_started_at if changed > 0 else None
+
+    @classmethod
+    @safe_db_query
+    def complete_dynamic_factory_if_current(
+        self, block_run_id: int, pipeline_run_id: int, started_at: datetime,
+        completion_status=None,
+    ) -> bool:
+        """Settle only the running factory invocation that made the decision.
+
+        Keep the predicates in the UPDATE: cancellation/retry may win after the
+        executor reads its rows, including in another process's CLI invocation.
+        """
+        if started_at is None:
+            return False
+        completion_status = completion_status or BlockRun.BlockRunStatus.COMPLETED
+        if completion_status not in {
+            BlockRun.BlockRunStatus.COMPLETED,
+            BlockRun.BlockRunStatus.UPSTREAM_FAILED,
+            BlockRun.BlockRunStatus.CONDITION_FAILED,
+        }:
+            raise ValueError('Invalid dynamic factory settlement status')
+        pipeline_running = PipelineRun.query.filter(
+            PipelineRun.id == pipeline_run_id,
+            PipelineRun.status == PipelineRun.PipelineRunStatus.RUNNING,
+        ).exists()
+        changed = BlockRun.query.filter(
+            BlockRun.id == block_run_id,
+            BlockRun.pipeline_run_id == pipeline_run_id,
+            BlockRun.status == BlockRun.BlockRunStatus.RUNNING,
+            BlockRun.started_at == started_at,
+            pipeline_running,
+        ).update(
+            {
+                BlockRun.status: completion_status,
+                BlockRun.completed_at: datetime.now(tz=pytz.UTC),
+            },
+            synchronize_session=False,
+        )
+        db_connection.session.commit()
+        return changed > 0
+
+    @classmethod
+    @safe_db_query
+    def reset_if_in_progress(
+        self, block_run_id: int, started_at: datetime = None, match_started_at: bool = False,
+    ) -> bool:
         """Reset a block run back to INITIAL, but only if it is still RUNNING or QUEUED.
 
         The scheduler uses this for block runs whose job is gone. The status check is part of
@@ -1729,13 +1799,16 @@ class BlockRun(BlockRunProjectPlatformMixin, BaseModel):
         Returns:
             bool: True if the block run was reset, False if it had already finished.
         """
-        reset_count = BlockRun.query.filter(
+        query = BlockRun.query.filter(
             BlockRun.id == block_run_id,
             BlockRun.status.in_([
                 BlockRun.BlockRunStatus.RUNNING,
                 BlockRun.BlockRunStatus.QUEUED,
             ]),
-        ).update(
+        )
+        if match_started_at:
+            query = query.filter(BlockRun.started_at == started_at)
+        reset_count = query.update(
             {BlockRun.status: BlockRun.BlockRunStatus.INITIAL},
             synchronize_session=False,
         )

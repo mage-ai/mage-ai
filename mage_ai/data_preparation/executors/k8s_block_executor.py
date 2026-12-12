@@ -1,8 +1,10 @@
+import copy
 from typing import Dict
 
 from jinja2 import Template
 
 from mage_ai.data_preparation.executors.block_executor import BlockExecutor
+from mage_ai.data_preparation.models.block.dynamic.factory import DynamicBlockFactory
 from mage_ai.data_preparation.shared.utils import get_template_vars
 from mage_ai.orchestration.db import safe_db_query
 from mage_ai.orchestration.db.models.schedules import BlockRun
@@ -17,8 +19,14 @@ from mage_ai.shared.utils import clean_name
 class K8sBlockExecutor(BlockExecutor):
     RETRYABLE = False
 
-    def __init__(self, pipeline, block_uuid: str, execution_partition: str = None, **kwargs):
-        super().__init__(pipeline, block_uuid, execution_partition=execution_partition)
+    def __init__(
+        self, pipeline, block_uuid: str, execution_partition: str = None,
+        block_run_id: int = None, **kwargs,
+    ):
+        super().__init__(
+            pipeline, block_uuid, execution_partition=execution_partition,
+            block_run_id=block_run_id,
+        )
         self.executor_config_dict = self.pipeline.repo_config.k8s_executor_config or dict()
         if self.block.executor_config is not None:
             self.executor_config_dict = merge_dict(
@@ -49,6 +57,23 @@ class K8sBlockExecutor(BlockExecutor):
             logging_tags=kwargs.get('tags', dict()),
             namespace=namespace,
         )
+        executor_config = self.executor_config
+        if isinstance(self.block, DynamicBlockFactory) and self._dynamic_factory_started_at:
+            executor_config = copy.copy(executor_config)
+            config = executor_config.container_config or {}
+            names = {'_MAGE_DYNAMIC_FACTORY_RUN_ID', '_MAGE_DYNAMIC_FACTORY_STARTED_AT'}
+            env = [
+                item for item in (config.get('env') or [])
+                if (item.get('name') if isinstance(item, dict) else item.name) not in names
+            ]
+            env.extend([
+                {'name': '_MAGE_DYNAMIC_FACTORY_RUN_ID', 'value': str(block_run_id)},
+                {
+                    'name': '_MAGE_DYNAMIC_FACTORY_STARTED_AT',
+                    'value': self._dynamic_factory_started_at.isoformat(),
+                },
+            ])
+            executor_config.container_config = {**config, 'env': env}
         cmd = self._run_commands(
             block_run_id=block_run_id,
             global_vars=global_vars,
@@ -56,7 +81,7 @@ class K8sBlockExecutor(BlockExecutor):
         )
         job_manager.run_job(
             cmd,
-            k8s_config=self.executor_config,
+            k8s_config=executor_config,
         )
 
     @safe_db_query
