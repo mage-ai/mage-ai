@@ -9,7 +9,7 @@ from pandas import DataFrame, Series
 
 from mage_ai.io.config import BaseConfigLoader, ConfigKey
 from mage_ai.io.constants import UNIQUE_CONFLICT_METHOD_UPDATE
-from mage_ai.io.export_utils import PandasTypes
+from mage_ai.io.export_utils import PandasTypes, replace_na_with_none
 from mage_ai.io.sql import BaseSQL
 from mage_ai.shared.parsers import encode_complex
 from mage_ai.shared.utils import clean_name
@@ -149,8 +149,8 @@ class MySQL(BaseSQL):
 
             # Remove extraneous surrounding double quotes
             # that get added while performing conversion to string.
-            df_[col] = df_[col].apply(lambda x: x.strip('"') if x and isinstance(x, str) else x)
-        df_.replace({np.NaN: None}, inplace=True)
+            df_[col] = df_[col].apply(lambda x: x.strip('"') if isinstance(x, str) and x else x)
+        df_ = replace_na_with_none(df_)
 
         for _, row in df_.iterrows():
             values.append(tuple([str(val) if type(val) is pd.Timestamp else val for val in row]))
@@ -207,13 +207,7 @@ class MySQL(BaseSQL):
         elif dtype in (PandasTypes.FLOATING, PandasTypes.DECIMAL, PandasTypes.MIXED_INTEGER_FLOAT):
             return 'DECIMAL'
         elif dtype == PandasTypes.INTEGER:
-            max_int, min_int = column.max(), column.min()
-            if np.int16(max_int) == max_int and np.int16(min_int) == min_int:
-                return 'BIGINT'
-            elif np.int32(max_int) == max_int and np.int32(min_int) == min_int:
-                return 'BIGINT'
-            else:
-                return 'BIGINT'
+            return 'BIGINT'
         elif dtype == PandasTypes.BOOLEAN:
             return 'CHAR(52)'
         elif dtype in (PandasTypes.TIMEDELTA, PandasTypes.TIMEDELTA64, PandasTypes.PERIOD):

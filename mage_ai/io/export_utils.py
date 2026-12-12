@@ -1,5 +1,6 @@
 from typing import Callable, Dict, List, Mapping
 
+import pandas as pd
 from pandas import DataFrame, Series
 from pandas.api.types import infer_dtype
 
@@ -98,6 +99,17 @@ def clean_df_for_export(
     for column in columns:
         copy_df[column] = column_mapper(copy_df[column], dtypes[column])
     return copy_df
+
+
+def replace_na_with_none(df: DataFrame) -> DataFrame:
+    """
+    Replace all pandas/NumPy missing values (np.nan, pd.NA, pd.NaT) with Python None.
+
+    Converts columns to object dtype first so nullable extension dtypes (Int64, Float64,
+    boolean, string, PyArrow-backed dtypes) store Python None instead of coercing it back
+    to pd.NA.
+    """
+    return df.astype(object).where(pd.notna(df), None)
 
 
 def gen_table_creation_query(
