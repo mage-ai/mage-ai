@@ -1,3 +1,4 @@
+import copy
 from typing import Dict
 
 from jinja2 import Template
@@ -57,6 +58,23 @@ class K8sBlockExecutor(BlockExecutor):
             logging_tags=kwargs.get('tags', dict()),
             namespace=namespace,
         )
+        executor_config = self.executor_config
+        if isinstance(self.block, DynamicBlockFactory) and self._dynamic_factory_started_at:
+            executor_config = copy.copy(executor_config)
+            config = executor_config.container_config or {}
+            names = {'_MAGE_DYNAMIC_FACTORY_RUN_ID', '_MAGE_DYNAMIC_FACTORY_STARTED_AT'}
+            env = [
+                item for item in (config.get('env') or [])
+                if (item.get('name') if isinstance(item, dict) else item.name) not in names
+            ]
+            env.extend([
+                {'name': '_MAGE_DYNAMIC_FACTORY_RUN_ID', 'value': str(block_run_id)},
+                {
+                    'name': '_MAGE_DYNAMIC_FACTORY_STARTED_AT',
+                    'value': self._dynamic_factory_started_at.isoformat(),
+                },
+            ])
+            executor_config.container_config = {**config, 'env': env}
         cmd = self._run_commands(
             block_run_id=block_run_id,
             global_vars=global_vars,
@@ -65,7 +83,7 @@ class K8sBlockExecutor(BlockExecutor):
         self._dynamic_factory_completed_in_worker = False
         job_manager.run_job(
             cmd,
-            k8s_config=self.executor_config,
+            k8s_config=executor_config,
         )
 
         if isinstance(self.block, DynamicBlockFactory) and self.block_run is not None:
