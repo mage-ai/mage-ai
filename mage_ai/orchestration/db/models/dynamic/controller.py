@@ -50,6 +50,11 @@ def is_ready_to_process_data(pipeline, block_run, block_runs) -> bool:
         if run is None or run.block_run is None:
             return False
 
+        if upstream_block.should_reduce_output and upstream_block.is_dynamic_child:
+            # Retrying failed children may retain a Completed bookkeeping controller.
+            # A full-collection consumer still waits for every concrete input attempt.
+            if any(br.status != br.BlockRunStatus.COMPLETED for br in run.clones):
+                return False
         return (
             upstream_block.should_reduce_output
             or not (

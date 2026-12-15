@@ -3,6 +3,7 @@ from typing import Dict
 from jinja2 import Template
 
 from mage_ai.data_preparation.executors.block_executor import BlockExecutor
+from mage_ai.data_preparation.models.block.dynamic.factory import DynamicBlockFactory
 from mage_ai.data_preparation.shared.utils import get_template_vars
 from mage_ai.orchestration.db import safe_db_query
 from mage_ai.orchestration.db.models.schedules import BlockRun
@@ -17,8 +18,15 @@ from mage_ai.shared.utils import clean_name
 class K8sBlockExecutor(BlockExecutor):
     RETRYABLE = False
 
-    def __init__(self, pipeline, block_uuid: str, execution_partition: str = None, **kwargs):
-        super().__init__(pipeline, block_uuid, execution_partition=execution_partition)
+    def __init__(
+        self, pipeline, block_uuid: str, execution_partition: str = None,
+        block_run_id: int = None, **kwargs,
+    ):
+        super().__init__(
+            pipeline, block_uuid, execution_partition=execution_partition,
+            block_run_id=block_run_id,
+        )
+        self._dynamic_factory_completed_in_worker = False
         self.executor_config_dict = self.pipeline.repo_config.k8s_executor_config or dict()
         if self.block.executor_config is not None:
             self.executor_config_dict = merge_dict(
@@ -54,10 +62,30 @@ class K8sBlockExecutor(BlockExecutor):
             global_vars=global_vars,
             **kwargs
         )
+        self._dynamic_factory_completed_in_worker = False
         job_manager.run_job(
             cmd,
             k8s_config=self.executor_config,
         )
+
+        if isinstance(self.block, DynamicBlockFactory) and self.block_run is not None:
+            self.block_run.refresh()
+            self._dynamic_factory_completed_in_worker = (
+                self.block_run.status == BlockRun.BlockRunStatus.COMPLETED
+            )
+
+    def execute_callback(self, callback: str, *args, **kwargs):
+        if callback == 'on_success' and isinstance(self.block, DynamicBlockFactory):
+            if self.block_run:
+                self.block_run.refresh()
+            # A pending worker leaves settlement to the launcher. A completed worker
+            # has already run its callback, so only the former needs another event.
+            if self._dynamic_factory_completed_in_worker or (
+                not self.block_run
+                or self.block_run.status != BlockRun.BlockRunStatus.COMPLETED
+            ):
+                return
+        return super().execute_callback(callback, *args, **kwargs)
 
     @safe_db_query
     def _get_job_name_prefix(

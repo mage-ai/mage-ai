@@ -201,6 +201,9 @@ class BlockExecutor:
                 self.block_run = block_run
             pipeline_run = PipelineRun.query.get(pipeline_run_id) if pipeline_run_id else None
 
+            if isinstance(self.block, DynamicBlockFactory) and block_run:
+                pipeline_run = pipeline_run or block_run.pipeline_run
+
             # Data integration block
             is_original_block = self.block.uuid == self.block_uuid
             is_data_integration_child = False
@@ -723,15 +726,25 @@ class BlockExecutor:
                 )
 
             if isinstance(self.block, DynamicBlockFactory):
-                should_finish = self.block.is_complete()
+                schedule = pipeline_run.pipeline_schedule if pipeline_run else None
+                allow_failures = bool(schedule and schedule.get_settings().allow_blocks_to_fail)
+                should_finish = self.block.is_complete(allow_blocks_to_fail=allow_failures)
+                if should_finish and block_run:
+                    block_run.update(
+                        status=self.block.completion_status,
+                        completed_at=datetime.now(tz=pytz.UTC),
+                    )
 
             if should_finish:
                 self.logger.info(f'Finish executing block with {self.__class__.__name__}.', **tags)
 
                 # This is passed in from the pipeline scheduler
-                if on_complete is not None:
+                if on_complete is not None and (
+                    not isinstance(self.block, DynamicBlockFactory)
+                    or self.block.completion_status == BlockRun.BlockRunStatus.COMPLETED
+                ):
                     on_complete(self.block_uuid)
-                else:
+                elif not isinstance(self.block, DynamicBlockFactory):
                     # If this block run is the data integration controller,
                     # don’t update the block run status here.
                     # Wait until all the spawned children are done running.
@@ -747,7 +760,10 @@ class BlockExecutor:
             # If this block run is the data integration controller block, don’t execute the
             # success callback because this isn’t the last data integration block that needs
             # to run.
-            if not data_integration_metadata or is_original_block:
+            if (not data_integration_metadata or is_original_block) and (
+                not isinstance(self.block, DynamicBlockFactory)
+                or self.block.completion_status == BlockRun.BlockRunStatus.COMPLETED
+            ):
                 self.execute_callback(
                     'on_success',
                     block_run_id=block_run_id,

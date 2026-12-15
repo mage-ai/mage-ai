@@ -104,51 +104,112 @@ class DynamicBlockFactory(DynamicBlockWrapperBase):
         super().__init__(*args, **kwargs)
         self._counters = None
         self._item_count = None
+        self.completion_status = BlockRun.BlockRunStatus.COMPLETED
 
-    def is_complete(self) -> bool:
+    def __refresh_scope(self) -> bool:
+        # Remote execution can add rows or finish them while this wrapper is cached.
+        if self.block_run_id is None:
+            return False
+        self._block_run = BlockRun.query.populate_existing().get(self.block_run_id)
+        if self._block_run is None:
+            self._block_runs = []
+            return False
+        self._block_runs = BlockRun.query.filter(
+            BlockRun.pipeline_run_id == self._block_run.pipeline_run_id,
+        ).populate_existing().all()
+        self._counters = None
+        return True
+
+    def __upstream_failure_status(self, include_generated: bool = False):
+        statuses = {br.status for br in self.__upstream_block_runs()}
+        if include_generated:
+            upstream_uuids = {block.uuid for block in self.block.upstream_blocks}
+            for block_run in self.block_runs():
+                block = self.pipeline.get_block(block_run.block_uuid)
+                if (
+                    block and block.uuid in upstream_uuids
+                    and not block.is_original_block(block_run.block_uuid)
+                ):
+                    statuses.add(block_run.status)
+        if statuses.intersection({
+            BlockRun.BlockRunStatus.FAILED, BlockRun.BlockRunStatus.UPSTREAM_FAILED,
+        }):
+            return BlockRun.BlockRunStatus.UPSTREAM_FAILED
+        if BlockRun.BlockRunStatus.CONDITION_FAILED in statuses:
+            return BlockRun.BlockRunStatus.CONDITION_FAILED
+        return None
+
+    def is_complete(self, allow_blocks_to_fail: bool = False) -> bool:
+        if not self.__refresh_scope():
+            return False
+        self.completion_status = BlockRun.BlockRunStatus.COMPLETED
+        blocked = self.__upstream_failure_status() if allow_blocks_to_fail else None
         upstream_blocks_count = len(self.block.upstream_blocks)
+        clones = self.__fetch_cloned_block_runs()
+        settled_statuses = {BlockRun.BlockRunStatus.COMPLETED}
+        if allow_blocks_to_fail:
+            settled_statuses.update({
+                BlockRun.BlockRunStatus.FAILED,
+                BlockRun.BlockRunStatus.UPSTREAM_FAILED,
+                BlockRun.BlockRunStatus.CONDITION_FAILED,
+            })
 
-        completed_block_runs = len([
-            block_run
-            for block_run in self.__fetch_cloned_block_runs().values()
-            if block_run.status == BlockRun.BlockRunStatus.COMPLETED
-        ])
-
-        # If item count is 0 because the upstream blocks haven’t output anything yet
         item_count_total = self.__calculate_item_count()
-        if item_count_total == 0:
+        upstream_runs = self.__upstream_block_runs()
+        expected_upstreams = {
+            b.uuid_replicated if b.replicated_block else b.uuid for b in self.block.upstream_blocks
+        }
+        producers_closed = (
+            expected_upstreams.issubset({br.block_uuid for br in upstream_runs})
+            and all(br.status in settled_statuses for br in upstream_runs)
+        )
+        if allow_blocks_to_fail and producers_closed:
+            upstream_uuids = {b.uuid for b in self.block.upstream_blocks}
+            for br in self.block_runs():
+                block = self.pipeline.get_block(br.block_uuid)
+                if (
+                    block and block.uuid in upstream_uuids
+                    and not block.is_original_block(br.block_uuid)
+                    and br.status not in settled_statuses
+                ):
+                    producers_closed = False
+                    break
+
+        if allow_blocks_to_fail and producers_closed and item_count_total == 0 and not blocked:
+            # A dispatcher can complete after every generated input failed or was skipped.
+            # With no output left to produce, an already-running dependent must settle too.
+            blocked = self.__upstream_failure_status(include_generated=True)
+        if item_count_total == 0 and not blocked:
             item_count_total = upstream_blocks_count
-
-        upstream_block_runs = self.__upstream_block_runs()
-        upstream_block_runs_completed = len([
-            block_run
-            for block_run in upstream_block_runs
-            if block_run.status == BlockRun.BlockRunStatus.COMPLETED
-        ])
-
-        completed = (
-            upstream_block_runs_completed >= upstream_blocks_count
-            and completed_block_runs >= item_count_total
+        expected = (
+            set(clones) if blocked else
+            {self.block.build_dynamic_uuid(i) for i in range(item_count_total)}
         )
 
-        if not completed:
-            if self.block_run is not None:
-                upstream_block_uuids = ', '.join([b.uuid for b in self.block.upstream_blocks])
-                message = (
-                    f'Dynamic block factory for {self.block.uuid} '
-                    f'(block run ID {self.block_run_id}) is still working: '
-                    f'{completed_block_runs} of at least {item_count_total} '
-                    'dynamic child blocks completed. '
-                    f'Upstream blocks: {upstream_block_runs_completed} completed of '
-                    f'{len(upstream_block_runs)} block runs ({upstream_block_uuids})'
-                )
-                if self.logger:
-                    self.logger.info(message)
-                else:
-                    print(message)
+        complete = (
+            producers_closed
+            and expected.issubset(clones)
+            and all(
+                br.status in settled_statuses for br in self.block_runs()
+                if br.block_uuid in clones
+            )
+        )
+        if complete and blocked:
+            self.completion_status = blocked
+        if not complete:
+            settled = sum(br.status in settled_statuses for br in clones.values())
+            message = (
+                f'Dynamic block factory for {self.block.uuid} '
+                f'(block run ID {self.block_run_id}) is still working: '
+                f'{settled} of at least {item_count_total} dynamic child blocks settled. '
+                f'Upstream production closed: {producers_closed}'
+            )
+            if self.logger:
+                self.logger.info(message)
+            else:
+                print(message)
             self.__sleep()
-
-        return completed
+        return complete
 
     def execute_sync(
         self,
@@ -156,6 +217,15 @@ class DynamicBlockFactory(DynamicBlockWrapperBase):
         logging_tags: Optional[Dict] = None,
         **kwargs,
     ) -> List[Dict]:
+        if not self.__refresh_scope():
+            return []
+        schedule = self.pipeline_run().pipeline_schedule
+        if (
+            schedule and schedule.get_settings().allow_blocks_to_fail
+            and self.__upstream_failure_status()
+        ):
+            # Required input production failed: do not fabricate new dependent work.
+            return []
         cloned_block_runs = self.__fetch_cloned_block_runs()
         runs_count = len(cloned_block_runs)
         item_count = self.__calculate_item_count()
