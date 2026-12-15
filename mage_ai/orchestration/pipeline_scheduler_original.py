@@ -893,6 +893,12 @@ class PipelineScheduler:
         job_manager = get_job_manager()
         crashed_runs = []
         for br in running_or_queued_block_runs:
+            observed_start = br.started_at
+            block = self.pipeline.get_block(br.block_uuid)
+            factory = bool(
+                block and block.is_original_block(br.block_uuid)
+                and block.is_dynamic_child_streaming
+            )
             if not job_manager.has_block_run_job(
                 br.id,
                 logger=self.logger,
@@ -901,7 +907,9 @@ class PipelineScheduler:
                 # The job may have finished, and written the final status of the block run,
                 # after the statuses were refreshed above. Only reset it if it is still in
                 # progress.
-                if BlockRun.reset_if_in_progress(br.id):
+                if BlockRun.reset_if_in_progress(
+                    br.id, started_at=observed_start, match_started_at=factory,
+                ):
                     crashed_runs.append(br)
 
         return crashed_runs
@@ -1279,15 +1287,21 @@ def run_block(
     ]:
         return {}
 
-    block_run_data = dict(status=BlockRun.BlockRunStatus.RUNNING)
-    if not block_run.started_at or (block_run.metrics and not block_run.metrics.get('controller')):
-        block_run_data['started_at'] = datetime.now(tz=pytz.UTC)
-
-    block_run.update(**block_run_data)
-
     pipeline_scheduler = PipelineScheduler(pipeline_run)
     pipeline_schedule = pipeline_run.pipeline_schedule
     pipeline = pipeline_scheduler.pipeline
+    block_for_claim = pipeline.get_block(block_run.block_uuid)
+    factory_claim = bool(
+        block_for_claim and block_for_claim.is_original_block(block_run.block_uuid)
+        and block_for_claim.is_dynamic_child_streaming
+    )
+    block_run_data = dict(status=BlockRun.BlockRunStatus.RUNNING)
+    if factory_claim or not block_run.started_at or (
+        block_run.metrics and not block_run.metrics.get('controller')
+    ):
+        block_run_data['started_at'] = datetime.now(tz=pytz.UTC)
+
+    block_run.update(**block_run_data)
 
     pipeline_scheduler.logger.info(
         f'Execute PipelineRun {pipeline_run.id}, BlockRun {block_run.id}: '
@@ -1303,6 +1317,18 @@ def run_block(
     execution_partition = pipeline_run.execution_partition
     block_uuid = block_run.block_uuid
     block = pipeline.get_block(block_uuid)
+
+    if block and block.is_original_block(block_uuid) and block.is_dynamic_child_streaming:
+        # The factory executor performs its conditional transition before notifying us.
+        # Never pass it a callback that unconditionally overwrites a newer state.
+        def on_dynamic_factory_complete(completed_uuid):
+            pipeline_run.refresh()
+            if schedule_after_complete and (
+                pipeline_run.status == PipelineRun.PipelineRunStatus.RUNNING
+            ):
+                pipeline_scheduler.schedule()
+
+        on_complete = on_dynamic_factory_complete
 
     if block and retry_config is None:
         repo_path = None
