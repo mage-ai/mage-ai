@@ -1,4 +1,3 @@
-import copy
 from typing import Dict
 
 from jinja2 import Template
@@ -27,6 +26,7 @@ class K8sBlockExecutor(BlockExecutor):
             pipeline, block_uuid, execution_partition=execution_partition,
             block_run_id=block_run_id,
         )
+        self._dynamic_factory_completed_in_worker = False
         self.executor_config_dict = self.pipeline.repo_config.k8s_executor_config or dict()
         if self.block.executor_config is not None:
             self.executor_config_dict = merge_dict(
@@ -57,32 +57,35 @@ class K8sBlockExecutor(BlockExecutor):
             logging_tags=kwargs.get('tags', dict()),
             namespace=namespace,
         )
-        executor_config = self.executor_config
-        if isinstance(self.block, DynamicBlockFactory) and self._dynamic_factory_started_at:
-            executor_config = copy.copy(executor_config)
-            config = executor_config.container_config or {}
-            names = {'_MAGE_DYNAMIC_FACTORY_RUN_ID', '_MAGE_DYNAMIC_FACTORY_STARTED_AT'}
-            env = [
-                item for item in (config.get('env') or [])
-                if (item.get('name') if isinstance(item, dict) else item.name) not in names
-            ]
-            env.extend([
-                {'name': '_MAGE_DYNAMIC_FACTORY_RUN_ID', 'value': str(block_run_id)},
-                {
-                    'name': '_MAGE_DYNAMIC_FACTORY_STARTED_AT',
-                    'value': self._dynamic_factory_started_at.isoformat(),
-                },
-            ])
-            executor_config.container_config = {**config, 'env': env}
         cmd = self._run_commands(
             block_run_id=block_run_id,
             global_vars=global_vars,
             **kwargs
         )
+        self._dynamic_factory_completed_in_worker = False
         job_manager.run_job(
             cmd,
-            k8s_config=executor_config,
+            k8s_config=self.executor_config,
         )
+
+        if isinstance(self.block, DynamicBlockFactory) and self.block_run is not None:
+            self.block_run.refresh()
+            self._dynamic_factory_completed_in_worker = (
+                self.block_run.status == BlockRun.BlockRunStatus.COMPLETED
+            )
+
+    def execute_callback(self, callback: str, *args, **kwargs):
+        if callback == 'on_success' and isinstance(self.block, DynamicBlockFactory):
+            if self.block_run:
+                self.block_run.refresh()
+            # A pending worker leaves settlement to the launcher. A completed worker
+            # has already run its callback, so only the former needs another event.
+            if self._dynamic_factory_completed_in_worker or (
+                not self.block_run
+                or self.block_run.status != BlockRun.BlockRunStatus.COMPLETED
+            ):
+                return
+        return super().execute_callback(callback, *args, **kwargs)
 
     @safe_db_query
     def _get_job_name_prefix(

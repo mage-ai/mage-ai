@@ -1,6 +1,5 @@
 import asyncio
 import json
-import os
 import traceback
 from datetime import datetime, timedelta
 from typing import Callable, Dict, List, Optional, Union
@@ -84,7 +83,6 @@ class BlockExecutor:
         self.logger = DictLogger(self.logger_manager.logger)
         self.project = Project(repo_config=self.pipeline.repo_config)
         self.retry_metadata = dict(attempts=0)
-        self._dynamic_factory_started_at = None
 
         self.block = self.pipeline.get_block(self.block_uuid, check_template=True)
         self.block_run = None
@@ -205,34 +203,6 @@ class BlockExecutor:
 
             if isinstance(self.block, DynamicBlockFactory) and block_run:
                 pipeline_run = pipeline_run or block_run.pipeline_run
-                expected_start = block_run.started_at
-                if (
-                    os.getenv('_MAGE_DYNAMIC_FACTORY_RUN_ID') != str(block_run.id)
-                    and block_run.status in [
-                        BlockRun.BlockRunStatus.INITIAL, BlockRun.BlockRunStatus.QUEUED,
-                    ]
-                ):
-                    expected_start = BlockRun.claim_dynamic_factory_if_pending(
-                        block_run.id, block_run.pipeline_run_id, block_run.started_at,
-                    )
-                    if expected_start is None:
-                        return result
-                    # A refreshed row may describe a newer claim. Keep our own token.
-                    block_run.refresh()
-                if os.getenv('_MAGE_DYNAMIC_FACTORY_RUN_ID') == str(block_run.id):
-                    expected_start = datetime.fromisoformat(
-                        os.environ['_MAGE_DYNAMIC_FACTORY_STARTED_AT'],
-                    )
-                self._dynamic_factory_started_at = expected_start
-                current_start = block_run.started_at
-                if (
-                    block_run.status != BlockRun.BlockRunStatus.RUNNING
-                    or pipeline_run.status != PipelineRun.PipelineRunStatus.RUNNING
-                    or (
-                        current_start.replace(tzinfo=None) if current_start else None
-                    ) != (expected_start.replace(tzinfo=None) if expected_start else None)
-                ):
-                    return result
 
             # Data integration block
             is_original_block = self.block.uuid == self.block_uuid
@@ -760,9 +730,9 @@ class BlockExecutor:
                 allow_failures = bool(schedule and schedule.get_settings().allow_blocks_to_fail)
                 should_finish = self.block.is_complete(allow_blocks_to_fail=allow_failures)
                 if should_finish and block_run:
-                    should_finish = BlockRun.complete_dynamic_factory_if_current(
-                        block_run.id, block_run.pipeline_run_id, self._dynamic_factory_started_at,
-                        completion_status=self.block.completion_status,
+                    block_run.update(
+                        status=self.block.completion_status,
+                        completed_at=datetime.now(tz=pytz.UTC),
                     )
 
             if should_finish:
@@ -791,10 +761,8 @@ class BlockExecutor:
             # success callback because this isn’t the last data integration block that needs
             # to run.
             if (not data_integration_metadata or is_original_block) and (
-                not isinstance(self.block, DynamicBlockFactory) or (
-                    should_finish
-                    and self.block.completion_status == BlockRun.BlockRunStatus.COMPLETED
-                )
+                not isinstance(self.block, DynamicBlockFactory)
+                or self.block.completion_status == BlockRun.BlockRunStatus.COMPLETED
             ):
                 self.execute_callback(
                     'on_success',
