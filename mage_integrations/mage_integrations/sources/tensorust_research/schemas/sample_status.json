@@ -1,0 +1,57 @@
+{
+  "type": [
+    "null",
+    "object"
+  ],
+  "properties": {
+    "id": {
+      "type": "string"
+    },
+    "product": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "observed_at": {
+      "type": [
+        "null",
+        "string"
+      ],
+      "format": "date-time"
+    },
+    "item_count": {
+      "type": [
+        "null",
+        "integer"
+      ]
+    },
+    "cap_reached": {
+      "type": [
+        "null",
+        "boolean"
+      ]
+    },
+    "warnings": {
+      "type": [
+        "null",
+        "array"
+      ],
+      "items": {
+        "type": "string"
+      }
+    },
+    "review_url": {
+      "type": [
+        "null",
+        "string"
+      ]
+    },
+    "upgrade_url": {
+      "type": [
+        "null",
+        "string"
+      ]
+    }
+  }
+}
