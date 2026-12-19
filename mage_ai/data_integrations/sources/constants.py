@@ -55,6 +55,7 @@ SOURCES = sorted([
     dict(name='Sftp'),
     dict(name='Stripe'),
     dict(name='Tableau'),
+    dict(name='Tensorust Research'),
     dict(name='Teradata'),
     dict(name='Twitter Ads'),
     dict(name='Zendesk'),
