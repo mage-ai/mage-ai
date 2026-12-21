@@ -37,6 +37,7 @@ from mage_ai.data_preparation.models.constants import (
 )
 from mage_ai.server.kernel_output_parser import DataType
 from mage_ai.shared.custom_logger import DX_PRINTER
+from mage_ai.shared.parsers import decode_binary_values
 from mage_ai.shared.utils import clean_name as clean_name_orig
 
 is_dynamic_block = is_dynamic_block_original
@@ -861,7 +862,9 @@ def serialize_output(
             data = dict(
                 sample_data=dict(
                     columns=columns_to_display,
-                    rows=json.loads(data[columns_to_display].to_json(orient='split'))['data'],
+                    rows=json.loads(
+                        decode_binary_values(data[columns_to_display]).to_json(orient='split'),
+                    )['data'],
                 ),
                 shape=[row_count, column_count],
                 type=DataType.TABLE,
@@ -899,7 +902,9 @@ df = get_variable('{block.pipeline.uuid}', '{block.uuid}', 'df')
         data = dict(
             sample_data=dict(
                 columns=columns_to_display,
-                rows=json.loads(df[columns_to_display].to_json(orient='split'))['data'],
+                rows=json.loads(
+                    decode_binary_values(df[columns_to_display]).to_json(orient='split'),
+                )['data'],
             ),
             type=DataType.TABLE,
             variable_uuid=variable_uuid,

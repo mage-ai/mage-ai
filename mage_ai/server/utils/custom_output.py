@@ -23,6 +23,7 @@ def __custom_output():
     from mage_ai.server.kernel_output_parser import DataType
     from mage_ai.shared.parsers import (
         convert_matrix_to_dataframe,
+        decode_binary_values,
         encode_complex,
         polars_to_dict_split,
         sample_output,
@@ -232,7 +233,7 @@ def __custom_output():
             _index = [i for i in range(len(_sample))]
         else:
             _rows = simplejson.loads(
-                _sample[_columns].to_json(
+                decode_binary_values(_sample[_columns]).to_json(
                     date_format='iso',
                     default_handler=str,
                     orient='split',

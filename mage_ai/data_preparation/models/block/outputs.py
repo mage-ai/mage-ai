@@ -40,6 +40,7 @@ from mage_ai.settings.server import MEMORY_MANAGER_V2
 from mage_ai.shared.hash import merge_dict
 from mage_ai.shared.parsers import (
     convert_matrix_to_dataframe,
+    decode_binary_values,
     encode_complex,
     has_to_dict,
 )
@@ -264,7 +265,10 @@ def format_output_data(
                 sample_data=dict(
                     columns=columns_to_display,
                     rows=json.loads(
-                        data[columns_to_display].to_json(orient='split', date_format='iso'),
+                        decode_binary_values(data[columns_to_display]).to_json(
+                            orient='split',
+                            date_format='iso',
+                        ),
                     )['data'],
                 ),
                 shape=[row_count, column_count],
@@ -436,7 +440,10 @@ df = get_variable('{block.pipeline.uuid}', '{block.uuid}', 'df')
             sample_data=dict(
                 columns=columns_to_display,
                 rows=json.loads(
-                    df[columns_to_display].to_json(orient='split', date_format='iso'),
+                    decode_binary_values(df[columns_to_display]).to_json(
+                        orient='split',
+                        date_format='iso',
+                    ),
                 )['data'],
             ),
             type=DataType.TABLE,
