@@ -166,6 +166,33 @@ def convert_matrix_to_dataframe(csr_matrix: scipy.sparse.csr_matrix) -> pd.DataF
     return csr_matrix
 
 
+def decode_binary_values(df: pd.DataFrame) -> pd.DataFrame:
+    """
+    Decode bytes values, e.g. from image or blob columns, so that DataFrame.to_json can
+    encode them. Bytes that aren't valid UTF-8 are shown with backslash escapes.
+    """
+    binary_types = (bytes, bytearray, memoryview)
+
+    def __decode(value: Any) -> Any:
+        if isinstance(value, binary_types):
+            return bytes(value).decode('utf-8', errors='backslashreplace')
+        return value
+
+    positions = [
+        position
+        for position, dtype in enumerate(df.dtypes)
+        if dtype == object
+        and df.iloc[:, position].map(lambda value: isinstance(value, binary_types)).any()
+    ]
+    if not positions:
+        return df
+
+    df = df.copy()
+    for position in positions:
+        df.isetitem(position, df.iloc[:, position].map(__decode))
+    return df
+
+
 def polars_to_dict_split(df: pl.DataFrame) -> Dict:
     # Extract column names
     columns = df.columns

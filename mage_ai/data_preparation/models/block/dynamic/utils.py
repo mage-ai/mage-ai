@@ -41,6 +41,7 @@ from mage_ai.shared.custom_logger import DX_PRINTER
 from mage_ai.shared.enum import StrEnum
 from mage_ai.shared.hash import ignore_keys_with_blank_values
 from mage_ai.shared.models import BaseDataClass
+from mage_ai.shared.parsers import decode_binary_values
 
 
 class DynamicBlockFlag(StrEnum):
@@ -244,7 +245,7 @@ def transform_dataframe_for_display(
 
         data = dict(
             columns=columns_to_display,
-            rows=json.loads(df.to_json(orient='split'))['data'],
+            rows=json.loads(decode_binary_values(df).to_json(orient='split'))['data'],
             shape=[row_count, column_count],
         )
     else:

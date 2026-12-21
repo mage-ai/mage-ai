@@ -455,6 +455,27 @@ def on_failure_callback(**kwargs):
             block1.execute_with_callback()
             mock_print.assert_called_with('FAILED')
 
+    def test_get_outputs_with_binary_values(self):
+        pipeline = Pipeline.create(
+            'test pipeline binary values',
+            repo_path=self.repo_path,
+        )
+        block = Block.create('test_data_loader', 'data_loader', self.repo_path, pipeline=pipeline)
+        with open(block.file_path, 'w') as file:
+            file.write("""import pandas as pd
+@data_loader
+def load_data():
+    return pd.DataFrame({'id': [1, 2], 'image': [b'\\xff\\xd8\\xff', b'abc']})
+""")
+        block.execute_sync()
+
+        outputs = block.get_outputs()
+
+        self.assertEqual(
+            outputs[0]['sample_data']['rows'],
+            [[1, '\\xff\\xd8\\xff'], [2, 'abc']],
+        )
+
     def test_to_dict(self):
         block1 = Block.create(
             'test_transformer_2',

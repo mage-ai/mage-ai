@@ -1,8 +1,32 @@
-from mage_ai.shared.parsers import sample_output
+import json
+
+import pandas as pd
+
+from mage_ai.shared.parsers import decode_binary_values, sample_output
 from mage_ai.tests.base_test import TestCase
 
 
 class ParsersTests(TestCase):
+    def test_decode_binary_values(self):
+        df = pd.DataFrame(
+            dict(
+                id=[1, 2, 3, 4],
+                image=[b'\xff\xd8\xff', bytearray(b'abc'), memoryview(b'\x89PNG'), None],
+            )
+        )
+
+        decoded = decode_binary_values(df)
+
+        self.assertEqual(
+            json.loads(decoded.to_json(orient='split'))['data'],
+            [[1, '\\xff\\xd8\\xff'], [2, 'abc'], [3, '\\x89PNG'], [4, None]],
+        )
+        self.assertEqual(df['image'][0], b'\xff\xd8\xff')
+
+    def test_decode_binary_values_without_binary_values(self):
+        df = pd.DataFrame(dict(id=[1, 2], name=['a', None]))
+        self.assertIs(decode_binary_values(df), df)
+
     def test_sample_output_empty_input(self):
         self.assertEqual(sample_output([]), ([], False))
         self.assertEqual(sample_output({}), ({}, False))
