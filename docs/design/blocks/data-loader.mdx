@@ -28,3 +28,23 @@ will be made available in all blocks that depend on this block.
 
 To read about Mage's data loading clients that interface with popular data
 storage systems, see docs on [Data loading](/design/data-loading).
+
+### Read a completed Primitive run
+
+In a batch pipeline, choose **Data loader → Python → Orchestration → Primitive run result**.
+For example, a stock forecast can return a summary for one shop or a row per
+shop for a downstream transform.
+
+1. Store a read-only project key in a [Mage secret](/development/variables/secrets)
+   named `primitive_read_key`.
+2. Set the [pipeline variables](/getting-started/runtime-variable) `primitive_run_id`
+   and `primitive_version_id` from the saved run and the job version you expect.
+   Use a trusted pipeline since anyone who can read its output can see the returned data.
+3. Run the block after the job finishes. The block checks the IDs and requires
+   a successful status and a finish time. A retry reads the same run.
+
+The loader turns an inline JSON object into one DataFrame row. A non-empty list
+of records or `{"rows": [...]}` produces one row per record in the original
+order. For a forecast with `stockouts` and `trials` columns, the next block can
+calculate the stockout rate with `df.stockouts / df.trials`. The loader does
+not start jobs, wait for completion or download files.
