@@ -38,9 +38,11 @@ def wrap_outputs(
         )
 
     if not input_types:
-        input_types = [InputDataType.DEFAULT]
-    if n_outputs < n_outputs:
-        input_types += [InputDataType.DEFAULT] * (n_variables - n_outputs)
+        input_types = [InputDataType.DEFAULT] * n_outputs
+    elif len(input_types) < n_outputs:
+        input_types = list(input_types) + [InputDataType.DEFAULT] * (
+            n_outputs - len(input_types)
+        )
 
     return [
         wrap_data(data, input_data_type)
