@@ -114,6 +114,14 @@ TEMPLATES = [
         path='data_loaders/orchestration/triggers/default.jinja',
     ),
     dict(
+        block_type=BlockType.DATA_LOADER,
+        description='Load the inline result of a completed Primitive run.',
+        groups=[GROUP_ORCHESTRATION],
+        language=BlockLanguage.PYTHON,
+        name='Primitive run result',
+        path='data_loaders/primitive.py',
+    ),
+    dict(
         block_type=BlockType.DATA_EXPORTER,
         description='Trigger another pipeline to run.',
         groups=[GROUP_ORCHESTRATION],
