@@ -26,6 +26,7 @@ SOURCES = sorted([
     dict(name='Azure Blob Storage'),
     dict(name='Chargebee'),
     dict(name='Commercetools'),
+    dict(name='Context.dev', uuid='contextdev', module_name='ContextDev'),
     dict(name='Couchbase'),
     dict(name='Datadog'),
     dict(name='Dremio'),

@@ -305,6 +305,7 @@
                       "data-integrations/sources/bigquery",
                       "data-integrations/sources/chargebee",
                       "data-integrations/sources/commercetools",
+                      "data-integrations/sources/contextdev",
                       "data-integrations/sources/couchbase",
                       "data-integrations/sources/datadog",
                       "data-integrations/sources/doris",
