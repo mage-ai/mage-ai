@@ -1,0 +1,24 @@
+{
+  "properties": {
+    "query": {
+      "type": ["string"]
+    },
+    "url": {
+      "type": ["string"]
+    },
+    "title": {
+      "type": ["null", "string"]
+    },
+    "description": {
+      "type": ["null", "string"]
+    },
+    "published_at": {
+      "type": ["null", "string"],
+      "format": "date-time"
+    },
+    "rank": {
+      "type": ["integer"]
+    }
+  },
+  "type": ["null", "object"]
+}
