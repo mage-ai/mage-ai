@@ -1,6 +1,7 @@
 from mage_ai.shared.hash import (
     camel_case_keys_to_snake_case,
     combine_into,
+    dig,
     get_json_value,
     safe_dig,
     set_value,
@@ -153,3 +154,19 @@ class HashTests(TestCase):
         }
         self.assertIsNone(safe_dig(data, 'foo[3]'))
         self.assertIsNone(safe_dig(data, ['foo[3]']))
+
+    def test_safe_dig_bare_index(self):
+        data = {
+            'foo': [[1, 2], [3, 4]]
+        }
+        self.assertEqual(safe_dig([10, 20], '[1]'), 20)
+        self.assertEqual(safe_dig(data, 'foo[1].[0]'), 3)
+        self.assertIsNone(safe_dig([10, 20], '[5]'))
+
+    def test_dig_bare_index(self):
+        data = {
+            'foo': [[1, 2], [3, 4]]
+        }
+        self.assertEqual(dig([10, 20], '[1]'), 20)
+        self.assertEqual(dig(data, 'foo[1].[0]'), 3)
+        self.assertEqual(dig(data, ['foo[0]', '[1]']), 2)
