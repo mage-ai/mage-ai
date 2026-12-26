@@ -22,9 +22,9 @@ def reverse_readline(filename, buf_size=8192):
         while remaining_size > 0:
             offset = min(file_size, offset + buf_size)
             fh.seek(file_size - offset)
-            buffer = fh.read(min(remaining_size, buf_size)).decode(encoding='utf-8')
+            buffer = fh.read(min(remaining_size, buf_size))
             remaining_size -= buf_size
-            lines = buffer.split('\n')
+            lines = buffer.split(b'\n')
             # The first line of the buffer is probably not a complete line so
             # we'll save it and append it to the last line of the next buffer
             # we read
@@ -32,17 +32,17 @@ def reverse_readline(filename, buf_size=8192):
                 # If the previous chunk starts right from the beginning of line
                 # do not concat the segment to the last line of new chunk.
                 # Instead, yield the segment first
-                if buffer[-1] != '\n':
+                if buffer[-1:] != b'\n':
                     lines[-1] += segment
                 else:
-                    yield segment
+                    yield segment.decode(encoding='utf-8')
             segment = lines[0]
             for index in range(len(lines) - 1, 0, -1):
                 if lines[index]:
-                    yield lines[index]
+                    yield lines[index].decode(encoding='utf-8')
         # Don't yield None if the file was empty
         if segment is not None:
-            yield segment
+            yield segment.decode(encoding='utf-8')
 
 
 def read_last_line(filename: str) -> str:
