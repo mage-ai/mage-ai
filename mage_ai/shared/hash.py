@@ -29,7 +29,7 @@ def dig(obj_arg, arr_or_string):
     def _build(obj, key):
         tup = re.split(r"\[(\d+)\]$", key)
         if len(tup) >= 2:
-            key, index = filter(lambda x: x, tup)
+            key, index = tup[0], tup[1]
             if key and index:
                 return obj[key][int(index)]
             elif index:
@@ -66,7 +66,7 @@ def safe_dig(obj_arg, arr_or_string):
 
         tup = re.split(r"\[(\d+)\]$", key)
         if len(tup) >= 2:
-            key, index = filter(lambda x: x, tup)
+            key, index = tup[0], tup[1]
             index = int(index) if index else None
             if key and index is not None:
                 if key not in obj:
