@@ -1,11 +1,15 @@
 import os
 import shutil
+import tempfile
 
 from mage_ai.settings.utils import base_repo_path
 
 # from mage_ai.shared.files import find_directory
-from mage_ai.shared.files import get_full_file_paths_containing_item
-from mage_ai.tests.base_test import AsyncDBTestCase
+from mage_ai.shared.files import (
+    get_full_file_paths_containing_item,
+    reverse_readline,
+)
+from mage_ai.tests.base_test import AsyncDBTestCase, TestCase
 
 
 class FilesTest(AsyncDBTestCase):
@@ -47,3 +51,16 @@ class FilesTest(AsyncDBTestCase):
             os.path.join(base_repo_path(), 'test_files/dir2/dir3/file2_3.txt'),
             os.path.join(base_repo_path(), 'test_files/dir2/file2.txt'),
         ]))
+
+
+class ReverseReadlineTest(TestCase):
+    def test_reverse_readline_multibyte_character_across_buffers(self):
+        with tempfile.TemporaryDirectory() as directory:
+            file_path = os.path.join(directory, 'output.json')
+            with open(file_path, 'w', encoding='utf-8') as f:
+                f.write('first\naé' + 'b' * 6 + '\n')
+
+            self.assertEqual(
+                list(reverse_readline(file_path, buf_size=8)),
+                ['aé' + 'b' * 6, 'first'],
+            )
