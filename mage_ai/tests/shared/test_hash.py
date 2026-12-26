@@ -153,3 +153,10 @@ class HashTests(TestCase):
         }
         self.assertIsNone(safe_dig(data, 'foo[3]'))
         self.assertIsNone(safe_dig(data, ['foo[3]']))
+
+    def test_set_value_key_with_quote(self):
+        self.assertEqual(
+            set_value(dict(l1=dict(power=1)), ['l1', "mage's"], 'fire'),
+            dict(l1={'power': 1, "mage's": 'fire'}),
+        )
+        self.assertEqual(set_value({}, ['line\\n'], 1), {'line\\n': 1})

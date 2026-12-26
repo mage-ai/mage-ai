@@ -229,13 +229,15 @@ def set_value(obj: Dict, keys: List[str], value) -> Dict:
             if len(keys_init) >= 1:
                 set_value(obj, keys_init, dig(obj, keys_init) or {})
 
-    results = dict(__obj_to_set_value=obj, __value=value)
+    if not keys:
+        return value
 
-    key = "".join(f"['{key}']" for key in keys)
-    expression = f"__obj_to_set_value{key} = __value"
-    exec(expression, results)
+    current = obj
+    for key in keys[:-1]:
+        current = current[str(key)]
+    current[str(keys[-1])] = value
 
-    return results["__obj_to_set_value"]
+    return obj
 
 
 def combine_into(child: Dict, parent: Dict) -> None:
