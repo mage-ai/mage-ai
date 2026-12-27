@@ -282,6 +282,9 @@ def format_output_data(
 
         return data, True
     elif isinstance(data, pl.DataFrame):
+        if csv_lines_only:
+            return dict(table=data.write_csv().removesuffix('\n').split('\n')), True
+
         try:
             analysis = block.get_analysis(
                 block_uuid=block_uuid,
@@ -597,6 +600,11 @@ def handle_variables(
     all_variables = []
     variable_type_mapping = {}
 
+    # The CSV download requests DATAFRAME for both pandas and Polars outputs.
+    requested_types = [variable_type] if variable_type is not None else []
+    if csv_lines_only and variable_type == VariableType.DATAFRAME:
+        requested_types.append(VariableType.POLARS_DATAFRAME)
+
     if not block_groups:
         if block.pipeline is None:
             return []
@@ -669,7 +677,7 @@ def handle_variables(
                     read_chunks=read_chunks,
                 )
 
-                if variable_type is not None and variable_object.variable_type != variable_type:
+                if requested_types and variable_object.variable_type not in requested_types:
                     continue
 
                 if variable_object.variable_type is not None:
