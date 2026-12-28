@@ -33,11 +33,17 @@ class GitFileResource(GenericResource):
 
         file_path_absolute = os.path.join(git_manager.repo_path, file_path)
 
-        # Prevent path traversal by resolving the absolute path location
-        # and checking if it's within the repo
-        if not os.path.abspath(file_path_absolute).startswith(
-            os.path.abspath(git_manager.repo_path)
-        ):
+        # Prevent path traversal and symlink escapes by resolving real paths
+        # and verifying containment within the repository directory.
+        real_repo_path = os.path.realpath(git_manager.repo_path)
+        real_file_path = os.path.realpath(file_path_absolute)
+        try:
+            is_contained = (
+                os.path.commonpath([real_file_path, real_repo_path]) == real_repo_path
+            )
+        except ValueError:
+            is_contained = False
+        if not is_contained:
             raise Exception("Access denied: Attempted path traversal")
 
         file = File.from_path(file_path_absolute)
