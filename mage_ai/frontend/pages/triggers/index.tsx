@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/router';
 
 import Button from '@oracle/elements/Button';
@@ -28,12 +28,19 @@ function TriggerListPage() {
   const router = useRouter();
   const [errors, setErrors] = useState(null);
   const [searchText, setSearchText] = useState('');
-  const [searchQuery, setSearchQuery] = useState('');
-  const debounceTimeout = useRef(null);
 
   const q = queryFromUrl();
   const page = q?.page ? q.page : 0;
   const orderByQuery = q?.order_by || SortQueryParamEnum.CREATED_AT;
+  const searchQuery = q?.search || '';
+
+  // Keep the input in sync with the URL (page load, back/forward navigation)
+  useEffect(() => setSearchText(searchQuery), [searchQuery]);
+
+  const updateSearchQuery = () => goToWithQuery({
+    page: 0,
+    search: searchText || null,
+  });
 
   const { data: dataProjects } = api.projects.list();
   const project: ProjectType = useMemo(() => dataProjects?.projects?.[0], [dataProjects]);
@@ -41,30 +48,6 @@ function TriggerListPage() {
     () => storeLocalTimezoneSetting(project?.features?.[FeatureUUIDEnum.LOCAL_TIMEZONE]),
     [project?.features],
   );
-
-  // Debounce search input
-  useEffect(() => {
-    if (debounceTimeout.current) {
-      clearTimeout(debounceTimeout.current);
-    }
-
-    debounceTimeout.current = setTimeout(() => {
-      setSearchQuery(searchText);
-    }, 500);
-
-    return () => {
-      if (debounceTimeout.current) {
-        clearTimeout(debounceTimeout.current);
-      }
-    };
-  }, [searchText]);
-
-  // Reset page to 0 when search query changes
-  useEffect(() => {
-    if (searchQuery && page !== 0) {
-      goToWithQuery({ page: 0 });
-    }
-  }, [searchQuery]);
 
   const pipelineSchedulesRequestQuery: PipelineScheduleReqQueryParamsType = {
     _limit: ROW_LIMIT,
@@ -110,21 +93,17 @@ function TriggerListPage() {
               }}
               onKeyPress={e => {
                 if (e.key === 'Enter') {
-                  setSearchQuery(searchText);
-                  goToWithQuery({ page: 0 });
+                  updateSearchQuery();
                 }
               }}
-              placeholder="Search by pipeline or trigger name..."
+              placeholder="Search by pipeline or trigger name"
               value={searchText}
               width={UNIT * 30}
             />
             <Spacing mr={1} />
             <Button
               compact
-              onClick={() => {
-                setSearchQuery(searchText);
-                goToWithQuery({ page: 0 });
-              }}
+              onClick={updateSearchQuery}
               primary
             >
               Search

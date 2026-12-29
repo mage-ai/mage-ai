@@ -171,6 +171,7 @@ PipelineSchedulePolicy.allow_query([
 PipelineSchedulePolicy.allow_query([
     'schedule_interval[]',
     'schedule_type[]',
+    'search',
     'status[]',
     'tag[]',
 ], scopes=[

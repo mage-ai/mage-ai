@@ -115,7 +115,6 @@ class PipelineScheduleResource(DatabaseResource):
             query = query.filter(
                 PipelineSchedule.status.in_(statuses),
             )
-        
         if search:
             query = query.filter(
                 or_(
